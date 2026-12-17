@@ -937,6 +937,24 @@ export function Sidebar({
                     </button>
                   ))}
                 </div>
+                <label className="mt-2 flex cursor-pointer items-start justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2">
+                  <span className="text-xs text-slate-700">
+                    Pasangan di baris ke-2
+                    <span className="mt-0.5 block text-[10px] font-normal text-slate-400">
+                      “Bp. Budi &amp; Istri” → “Bp. Budi” / “&amp; Istri”
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={settings.partnerOnSecondLine}
+                    onChange={(e) =>
+                      onSettingsChange({
+                        partnerOnSecondLine: e.target.checked,
+                      })
+                    }
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded accent-indigo-600"
+                  />
+                </label>
               </div>
             </section>
 

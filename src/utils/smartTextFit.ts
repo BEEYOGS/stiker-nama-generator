@@ -304,14 +304,70 @@ function findBestNameSplit(
 }
 
 /**
+ * Menyusun 2 baris untuk pola pasangan/keluarga (Strategi A):
+ * Baris 1 = nama utama, Baris 2 = keterangan pasangan ("& Istri", "dan Suami", dst).
+ * Baris 2 dibuat sedikit lebih kecil (±92%) agar proporsional.
+ */
+function buildPartnerLines(
+  parts: [string, string],
+  fontId: FontOptionId,
+  baseFontSizePt: number,
+  maxTextWidthMm: number,
+  maxTwoLineHeightPt: number
+): { lines: FittedLine[]; usedFallback: boolean } | null {
+  const [part1, part2] = parts;
+  const maxLine1Pt = Math.min(baseFontSizePt, maxTwoLineHeightPt);
+
+  const fit1Ideal = findFittingFontSize(
+    part1,
+    fontId,
+    maxLine1Pt,
+    MIN_SINGLE_LINE_PT,
+    maxTextWidthMm
+  );
+  const fit1 = fit1Ideal.fits
+    ? fit1Ideal
+    : findFittingFontSize(part1, fontId, MIN_SINGLE_LINE_PT, MIN_ABSOLUTE_PT, maxTextWidthMm);
+
+  // Baris ke-2 mengikuti ukuran Baris 1
+  const maxLine2Pt = Math.min(
+    fit1.fontSizePt,
+    Math.max(MIN_SINGLE_LINE_PT, Math.round(fit1.fontSizePt * 0.92 * 4) / 4)
+  );
+  const fit2Ideal = findFittingFontSize(
+    part2,
+    fontId,
+    maxLine2Pt,
+    MIN_SINGLE_LINE_PT,
+    maxTextWidthMm
+  );
+  const fit2 = fit2Ideal.fits
+    ? fit2Ideal
+    : findFittingFontSize(part2, fontId, MIN_SINGLE_LINE_PT, MIN_ABSOLUTE_PT, maxTextWidthMm);
+
+  if (!fit1.fits || !fit2.fits) return null;
+
+  return {
+    lines: [
+      { text: part1, fontSizePt: fit1.fontSizePt, widthMm: fit1.widthMm },
+      { text: part2, fontSizePt: fit2.fontSizePt, widthMm: fit2.widthMm },
+    ],
+    usedFallback: !fit1Ideal.fits || !fit2Ideal.fits,
+  };
+}
+
+/**
  * Menghitung tata letak & penyesuaian teks cerdas untuk 1 stiker sesuai lebar area aman.
+ * `partnerOnSecondLine`: jika true, keterangan pasangan/keluarga ("& Istri", "dan Suami",
+ * "sekeluarga") selalu dipindah ke baris ke-2 meskipun sebenarnya muat dalam 1 baris.
  */
 export function fitStickerText(
   item: StickerItem,
   fontId: FontOptionId,
   baseFontSizePt: number,
   maxTextWidthMm: number = MAX_TEXT_WIDTH_MM,
-  maxTextHeightMm: number = MAX_TEXT_HEIGHT_MM
+  maxTextHeightMm: number = MAX_TEXT_HEIGHT_MM,
+  partnerOnSecondLine: boolean = false
 ): FittedSticker {
   const text = cleanStickerText(item.editedText);
   if (!text) {
@@ -333,6 +389,30 @@ export function fitStickerText(
     Math.floor((maxTextHeightMm / (PT_TO_MM * 2.28)) * 4) / 4
   );
   const effectiveSingleMaxPt = Math.min(baseFontSizePt, maxSingleLineHeightPt);
+
+  const partnerSplit = tryPartnerSplit(text);
+
+  // 0. Opsi "Pasangan di baris ke-2": paksa pemisahan sebelum mencoba 1 baris
+  if (partnerOnSecondLine && partnerSplit) {
+    const forced = buildPartnerLines(
+      partnerSplit,
+      fontId,
+      baseFontSizePt,
+      maxTextWidthMm,
+      maxTwoLineHeightPt
+    );
+    if (forced) {
+      return {
+        item,
+        lines: forced.lines,
+        fitStrategy: 'two-line-partner',
+        isWarning: forced.usedFallback,
+        warningReason: forced.usedFallback
+          ? `Font diperkecil di bawah 9.5 pt (${Math.min(...forced.lines.map((l) => l.fontSizePt))} pt) agar muat ${maxTextWidthMm.toFixed(0)} mm`
+          : undefined,
+      };
+    }
+  }
 
   // 1. Prioritas 1 Baris pada ukuran font dasar
   const atBase = measureTextWidthMm(text, fontId, effectiveSingleMaxPt);
@@ -369,49 +449,23 @@ export function fitStickerText(
   }
 
   // 3. Pemecahan ke 2 baris: Strategi A (Keterangan pasangan/keluarga)
-  const partnerSplit = tryPartnerSplit(text);
   if (partnerSplit) {
-    const [part1, part2] = partnerSplit;
-    const maxLine1Pt = Math.min(baseFontSizePt, maxTwoLineHeightPt);
-    const fit1Ideal = findFittingFontSize(
-      part1,
+    const partner = buildPartnerLines(
+      partnerSplit,
       fontId,
-      maxLine1Pt,
-      MIN_SINGLE_LINE_PT,
-      maxTextWidthMm
+      baseFontSizePt,
+      maxTextWidthMm,
+      maxTwoLineHeightPt
     );
-    const fit1 = fit1Ideal.fits
-      ? fit1Ideal
-      : findFittingFontSize(part1, fontId, MIN_SINGLE_LINE_PT, MIN_ABSOLUTE_PT, maxTextWidthMm);
-
-    // Baris ke-2 (& Istri / & Suami) proporsional mengikuti ukuran Baris 1
-    const maxLine2Pt = Math.min(
-      fit1.fontSizePt,
-      Math.max(MIN_SINGLE_LINE_PT, Math.round(fit1.fontSizePt * 0.92 * 4) / 4)
-    );
-    const fit2Ideal = findFittingFontSize(
-      part2,
-      fontId,
-      maxLine2Pt,
-      MIN_SINGLE_LINE_PT,
-      maxTextWidthMm
-    );
-    const fit2 = fit2Ideal.fits
-      ? fit2Ideal
-      : findFittingFontSize(part2, fontId, MIN_SINGLE_LINE_PT, MIN_ABSOLUTE_PT, maxTextWidthMm);
-
-    if (fit1.fits && fit2.fits) {
-      const usedFallback = !fit1Ideal.fits || !fit2Ideal.fits;
+    if (partner) {
+      const minPt = Math.min(...partner.lines.map((l) => l.fontSizePt));
       return {
         item,
-        lines: [
-          { text: part1, fontSizePt: fit1.fontSizePt, widthMm: fit1.widthMm },
-          { text: part2, fontSizePt: fit2.fontSizePt, widthMm: fit2.widthMm },
-        ],
-        fitStrategy: usedFallback ? 'two-line-fallback' : 'two-line-partner',
-        isWarning: usedFallback,
-        warningReason: usedFallback
-          ? `Font diperkecil di bawah 9.5 pt (${Math.min(fit1.fontSizePt, fit2.fontSizePt)} pt) agar muat ${maxTextWidthMm.toFixed(0)} mm`
+        lines: partner.lines,
+        fitStrategy: partner.usedFallback ? 'two-line-fallback' : 'two-line-partner',
+        isWarning: partner.usedFallback,
+        warningReason: partner.usedFallback
+          ? `Font diperkecil di bawah 9.5 pt (${minPt} pt) agar muat ${maxTextWidthMm.toFixed(0)} mm`
           : undefined,
       };
     }

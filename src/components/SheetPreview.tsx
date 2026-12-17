@@ -167,7 +167,9 @@ export function SheetPreview({
         { ...editingSticker.item, editedText: draftText },
         settings.fontId,
         settings.baseFontSizePt,
-        grid.maxTextWidthMm
+        grid.maxTextWidthMm,
+        undefined,
+        settings.partnerOnSecondLine
       )
     : null;
 

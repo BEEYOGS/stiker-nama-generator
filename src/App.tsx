@@ -40,6 +40,7 @@ function createDefaultSettings(): StickerSettings {
   return {
     fontId: 'helvetica-bold',
     baseFontSizePt: DEFAULT_BASE_FONT_PT,
+    partnerOnSecondLine: true,
     shape: 'rounded',
     cornerRadiusMm: DEFAULT_CORNER_RADIUS_MM,
     canvasColor: '#FFFFFF',
@@ -233,13 +234,16 @@ export function App() {
         item,
         settings.fontId,
         settings.baseFontSizePt,
-        grid.maxTextWidthMm
+        grid.maxTextWidthMm,
+        undefined,
+        settings.partnerOnSecondLine
       )
     );
   }, [
     items,
     settings.fontId,
     settings.baseFontSizePt,
+    settings.partnerOnSecondLine,
     grid.maxTextWidthMm,
     loadedFontRevision,
   ]);

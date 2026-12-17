@@ -114,6 +114,7 @@ export interface FittedSticker {
 export interface StickerSettings {
   fontId: FontOptionId;
   baseFontSizePt: number;
+  partnerOnSecondLine: boolean;
   shape: StickerShape;
   cornerRadiusMm: number;
   canvasColor: string;
